@@ -10,6 +10,10 @@ interface HistoryScreenProps {
 }
 
 export function HistoryScreen({ history, exporting, onBack, onOpen, onExportAll }: HistoryScreenProps) {
+  const averageCalories = history.length > 0
+    ? history.reduce((sum, item) => sum + item.totalCalories, 0) / history.length
+    : 0
+
   return (
     <main className="screen">
       <header className="page-header">
@@ -25,16 +29,25 @@ export function HistoryScreen({ history, exporting, onBack, onOpen, onExportAll 
       {history.length === 0 ? (
         <div className="empty-card"><h2>Ingen avsluttede dager</h2><p>En dag vises her etter at du velger «Avslutt dag».</p></div>
       ) : (
-        <ol className="history-list">
-          {history.map(({ day, totalCalories }) => (
-            <li key={day.id}>
-              <button type="button" className="history-row" onClick={() => onOpen(day.id)}>
-                <span><strong>{formatLogDate(day.logDate, { day: 'numeric', month: 'long', year: 'numeric' })}</strong><small>Kalorier konsumert</small></span>
-                <span className="history-row__total">{formatCalories(totalCalories)} kcal <span aria-hidden="true">›</span></span>
-              </button>
-            </li>
-          ))}
-        </ol>
+        <>
+          <p className="history-summary" aria-label="Oppsummering av historikk">
+            <span>{history.length} {history.length === 1 ? 'dag' : 'dager'} lagret</span>
+            <strong>Snitt: {formatCalories(averageCalories)} kcal/dag</strong>
+          </p>
+          <ol className="history-list">
+            {history.map(({ day, entries, totalCalories }) => (
+              <li key={day.id}>
+                <button type="button" className="history-row" onClick={() => onOpen(day.id)}>
+                  <span>
+                    <strong>{formatLogDate(day.logDate, { day: 'numeric', month: 'long', year: 'numeric' })}</strong>
+                    <small>{entries.length} innlegg · Kalorier konsumert</small>
+                  </span>
+                  <span className="history-row__total">{formatCalories(totalCalories)} kcal <span aria-hidden="true">›</span></span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
     </main>
   )

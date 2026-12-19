@@ -98,4 +98,38 @@ describe('current day UI', () => {
     await user.click(screen.getByRole('button', { name: 'Eksporter historikken først' }))
     expect(onExportHistory).toHaveBeenCalledOnce()
   })
+
+  it('shows a live deterministic calorie preview and quick-picks from taught definitions', async () => {
+    const user = userEvent.setup()
+    const onDraftChange = vi.fn()
+    const defs = [{
+      id: 'd-tran',
+      kind: 'measured' as const,
+      itemName: 'tran',
+      normalizedItemName: 'tran',
+      measure: 'gram' as const,
+      caloriesPerBaseUnit: 9,
+      createdAt: '2026-08-12T08:00:00.000Z',
+      updatedAt: '2026-08-12T08:00:00.000Z',
+    }]
+    const entries = [{
+      id: 'e-1',
+      dayId: 'day',
+      rawText: '15 g tran',
+      quantity: 15,
+      kind: 'measured' as const,
+      definitionId: 'd-tran',
+      itemName: 'tran',
+      normalizedItemName: 'tran',
+      standardMeasure: 'gram' as const,
+      caloriesPerBaseUnitSnapshot: 9,
+      calculatedCalories: 135,
+      createdAt: '2026-08-12T08:01:00.000Z',
+      updatedAt: '2026-08-12T08:01:00.000Z',
+    }]
+    render(<CurrentDayScreen {...props({ draft: '15 g tran', definitions: defs, entries, onDraftChange })} />)
+    expect(screen.getByText('= 135 kcal')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: '15 g tran' }))
+    expect(onDraftChange).toHaveBeenCalledWith('15 g tran')
+  })
 })

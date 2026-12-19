@@ -1,11 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { formatCalories, formatLogDate, isEarlierLocalDay, localDateString } from '../../domain/dates'
-import type { DaySummary, Entry } from '../../domain/models'
+import type { CalorieDefinition, DaySummary, Entry } from '../../domain/models'
+import { buildQuickPicks, previewEntryInput } from '../../domain/preview'
 import { EntryList } from '../../components/EntryList'
 import { Modal } from '../../components/Modal'
 
 interface CurrentDayScreenProps {
   active: DaySummary | null
+  definitions?: CalorieDefinition[]
+  entries?: Entry[]
   error: string
   busy: boolean
   draft: string
@@ -23,7 +26,7 @@ interface CurrentDayScreenProps {
 }
 
 export function CurrentDayScreen({
-  active, error, busy, draft, retentionDay, exporting, onAdd, onDraftChange,
+  active, definitions = [], entries = [], error, busy, draft, retentionDay, exporting, onAdd, onDraftChange,
   onSelectEntry, onHistory, onDefinitions, onInstall, onData, onExportHistory, onComplete,
 }: CurrentDayScreenProps) {
   const [confirmCompletion, setConfirmCompletion] = useState(false)
@@ -53,7 +56,12 @@ export function CurrentDayScreen({
 
       <section className="entries-section" aria-labelledby="entries-heading">
         <div className="section-heading">
-          <h1 id="entries-heading">Dagens innlegg</h1>
+          <h1 id="entries-heading">
+            Dagens innlegg
+            {(active?.entries.length ?? 0) > 0 && (
+              <span className="entry-count-badge">{active?.entries.length}</span>
+            )}
+          </h1>
           {active && (
             <button
               type="button"
@@ -70,6 +78,8 @@ export function CurrentDayScreen({
         error={error}
         busy={busy}
         value={draft}
+        definitions={definitions}
+        entries={entries}
         onChange={onDraftChange}
         onAdd={onAdd}
       />
@@ -100,15 +110,37 @@ export function CurrentDayScreen({
   )
 }
 
+const staticExamples = ['15 g tran', '1,5 dl melk', '2 kjeks']
+
 function EntryComposer({
-  error, busy, value, onChange, onAdd,
+  error, busy, value, definitions, entries, onChange, onAdd,
 }: {
   error: string
   busy: boolean
   value: string
+  definitions: CalorieDefinition[]
+  entries: Entry[]
   onChange: (value: string) => void
   onAdd: (rawText: string) => Promise<boolean>
 }) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const preview = useMemo(() => previewEntryInput(value, definitions), [value, definitions])
+  const quickPicks = useMemo(() => buildQuickPicks(definitions, entries, 4), [definitions, entries])
+  const chips = quickPicks.length > 0 ? quickPicks : staticExamples
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+      if (document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      inputRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (await onAdd(value)) onChange('')
@@ -119,6 +151,7 @@ function EntryComposer({
         <label htmlFor="food-entry" className="sr-only">Hva spiste du?</label>
         <div className="composer__row">
           <input
+            ref={inputRef}
             id="food-entry"
             name="entry"
             placeholder="Hva spiste du?"
@@ -126,17 +159,41 @@ function EntryComposer({
             required
             value={value}
             onChange={(event) => onChange(event.target.value)}
-            aria-describedby={error ? 'composer-error' : undefined}
+            aria-describedby={error ? 'composer-error' : preview ? 'composer-preview' : undefined}
           />
           <button className="button composer__submit" type="submit" disabled={busy} aria-label="Legg til innlegg">
             {busy ? '…' : 'Legg til'}
           </button>
         </div>
         {error && <p id="composer-error" className="form-error" role="alert">{error}</p>}
-        <div className="composer__examples" aria-label="Eksempler som fyller inn feltet">
-          <span>Prøv:</span>
-          {['15 g tran', '1,5 dl melk', '2 kjeks'].map((example) => (
-            <button key={example} type="button" onClick={() => onChange(example)}>{example}</button>
+        {!error && preview && (
+          <p
+            id="composer-preview"
+            className={`composer__preview composer__preview--${preview.status}`}
+            role="status"
+            aria-live="polite"
+          >
+            {preview.status === 'matched' && (
+              <>
+                <strong>= {formatCalories(preview.calories)} kcal</strong>
+                <span> · {preview.quantity.toLocaleString('nb-NO')} × {preview.rate.toLocaleString('nb-NO')} kcal/{preview.basisLabel} ({preview.definitionName})</span>
+              </>
+            )}
+            {preview.status === 'unknown' && (
+              <>Ukjent definisjon for «{preview.label}» — du blir spurt om kaloriverdi ved lagring.</>
+            )}
+            {preview.status === 'ambiguous' && (
+              <>Flere definisjoner matcher — du får velge ved lagring.</>
+            )}
+          </p>
+        )}
+        <div
+          className="composer__examples"
+          aria-label={quickPicks.length > 0 ? 'Hurtigvalg fra lagrede definisjoner' : 'Eksempler som fyller inn feltet'}
+        >
+          <span>{quickPicks.length > 0 ? 'Nylig:' : 'Prøv:'}</span>
+          {chips.map((example) => (
+            <button key={example} type="button" onClick={() => { onChange(example); inputRef.current?.focus() }}>{example}</button>
           ))}
         </div>
     </form>

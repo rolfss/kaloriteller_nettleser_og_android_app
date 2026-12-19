@@ -271,6 +271,8 @@ export default function App() {
       {view.name === 'current' && (
         <CurrentDayScreen
           active={snapshot.active}
+          definitions={snapshot.definitions}
+          entries={allEntries}
           error={formError}
           busy={busy}
           draft={draft}
